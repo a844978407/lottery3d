@@ -303,7 +303,7 @@ function renderSum(){
 }
 
 function renderTrend(){
-  const labels = DATA.map(r=>r.issue || '');
+  const labels = DATA.map(r=>r.i || '');
   const sums = DATA.map(r=>SUM3(r.d));
   mkChart('chartTrendSum', {
     type:'line',
@@ -418,7 +418,7 @@ function renderData(){
     const r = shown[i];
     const idx = DATA.length - 1 - i;
     html += `<tr>
-      <td>${r.issue || '-'}</td>
+      <td>${r.i || '-'}</td>
       <td>${r.d[0]}</td><td>${r.d[1]}</td><td>${r.d[2]}</td>
       <td><b>${r.d.join('')}</b></td>
       <td>${SUM3(r.d)}</td><td>${SPAN9(r.d)}</td><td>${FORM(r.d)}</td>
@@ -494,6 +494,7 @@ function toast(msg){
 function switchTab(name){
   $all('.tab').forEach(t=>t.classList.toggle('on', t.dataset.t === name));
   $all('.panel').forEach(p=>p.classList.toggle('on', p.id === 'p-'+name));
+  if(name === 'jiugong' && typeof jgOnShow === 'function') jgOnShow();
 }
 
 function bindEvents(){
@@ -595,7 +596,7 @@ function bindEvents(){
           const obj = JSON.parse(text);
           rows = obj.map(r => {
             if(Array.isArray(r)) return {issue:'', d:r.map(Number)};
-            return {issue: r.issue || '', d: (r.d || r.nums || []).map(Number)};
+            return {issue: r.i || '', d: (r.d || r.nums || []).map(Number)};
           }).filter(r=>r.d.length===3 && r.d.every(v=>v>=0&&v<=9));
         }catch(err){ rows = []; }
       }
@@ -666,8 +667,8 @@ async function updateDraws(){
     if(proxyRows){
       // 本地 json 与在线数据合并，取期号并集
       const map = new Map();
-      for(const r of (rows||[])) map.set(r.issue, r);
-      for(const r of proxyRows) map.set(r.issue, r);
+      for(const r of (rows||[])) map.set(r.i, r);
+      for(const r of proxyRows) map.set(r.i, r);
       rows = [...map.values()].sort((a,b)=>a.issue.localeCompare(b.issue));
     }
 
@@ -689,12 +690,12 @@ async function updateDraws(){
 
     // 按本地数据对比新增期数
     const before = DATA.length ? DATA[DATA.length-1].issue : '';
-    const map = new Map(DATA.map(r => [r.issue || ('#'+r.d.join('')), r]));
+    const map = new Map(DATA.map(r => [r.i || ('#'+r.d.join('')), r]));
     let added = 0;
     for(const r of rows){
-      const key = r.issue || ('#'+r.d.join(''));
+      const key = r.i || ('#'+r.d.join(''));
       if(!map.has(key)){ map.set(key, r); added++; }
-      else if(!r.issue) continue;
+      else if(!r.i) continue;
     }
     DATA = [...map.values()].sort((a,b)=> String(a.issue||'').localeCompare(String(b.issue||'')));
     if(!DATA.length) DATA = rows;
@@ -714,8 +715,8 @@ function normalizeRows(obj){
   const out = [];
   for(const r of arr){
     if(Array.isArray(r) && r.length === 3){ out.push({issue:'', d:r.map(Number)}); continue; }
-    if(r && Array.isArray(r.d) && r.d.length === 3) out.push({issue: r.issue || '', d: r.d.map(Number)});
-    else if(r && Array.isArray(r.balls) && r.balls.length === 3) out.push({issue: r.issue || '', d: r.balls.map(Number)});
+    if(r && Array.isArray(r.d) && r.d.length === 3) out.push({issue: r.i || '', d: r.d.map(Number)});
+    else if(r && Array.isArray(r.balls) && r.balls.length === 3) out.push({issue: r.i || '', d: r.balls.map(Number)});
   }
   return out.filter(r => r.d.every(v => Number.isInteger(v) && v>=0 && v<=9));
 }
@@ -737,7 +738,7 @@ function parse500Html(html){
   }
   // 去重
   const map = new Map();
-  for(const r of out) map.set(r.issue, r);
+  for(const r of out) map.set(r.i, r);
   return [...map.values()].sort((a,b)=>a.issue.localeCompare(b.issue));
 }
 
@@ -784,7 +785,202 @@ function parseLines(text){
   return out;
 }
 
+
+/* =========================================================
+   试机号 → 九宫格（洛书数码盘）
+   数据来源：datachart.500.com 的“3D试机号走势图”
+   ========================================================= */
+const JG_GRID = [[4,9,2],[3,5,7],[8,1,6]];
+const JG_POS = {};
+JG_GRID.forEach((row,r)=>row.forEach((v,c)=>{ JG_POS[v] = {r,c}; }));
+const jgPair = d => (d + 5) % 10;           // 对码（差5）
+function jgSameLine(a,b){
+  const pa = JG_POS[a], pb = JG_POS[b];
+  if(!pa || !pb) return false;
+  return pa.r===pb.r || pa.c===pb.c || (pa.r-pa.c===pb.r-pb.c) || (pa.r+pa.c===pb.r+pb.c);
+}
+function jgLineSet(sjh){
+  const out = new Set();
+  for(const d of sjh){
+    const p = JG_POS[d];
+    if(!p) continue;
+    for(let v=0; v<=9; v++){
+      const q = JG_POS[v];
+      if(!q || v===d) continue;
+      if(q.r===p.r || q.c===p.c || (q.r-q.c===p.r-p.c) || (q.r+q.c===p.r+p.c)) out.add(v);
+    }
+  }
+  // 去掉试机号自身
+  for(const d of sjh) out.delete(d);
+  return [...out].sort((a,b)=>a-b);
+}
+
+let JG_SJH = null;   // 试机号数据（与开奖数据按期号对应）
+let JG_READY = false;
+
+async function jgLoadData(){
+  try{
+    if(location.protocol === 'file:'){
+      const xhr = new XMLHttpRequest();
+      xhr.open('GET', 'lottery3d-sjh.json', false);
+      xhr.send(null);
+      if(xhr.status === 200 || xhr.status === 0){ JG_SJH = JSON.parse(xhr.responseText); }
+    }else{
+      const r = await fetch('lottery3d-sjh.json?t=' + Date.now(), {cache:'no-store'});
+      if(r.ok) JG_SJH = await r.json();
+    }
+  }catch(e){ JG_SJH = null; }
+  JG_READY = true;
+}
+
+function jgFind(issue){
+  if(!JG_SJH || !Array.isArray(JG_SJH)) return null;
+  for(let i = JG_SJH.length-1; i>=0; i--) if(JG_SJH[i].i === issue) return JG_SJH[i];
+  return null;
+}
+
+function jgSetInput(v){
+  const el = $('#jgInput');
+  if(el) el.value = v;
+  jgRender(v);
+}
+
+function jgRender(raw){
+  const wrap = $('#jgGridWrap');
+  if(!wrap) return;
+  const s = String(raw || '').replace(/\D/g,'').slice(0,3);
+  const meta = $('#jgMeta');
+  if(s.length < 3){
+    wrap.innerHTML = '';
+    $('#jgChips').innerHTML = '';
+    $('#jgInfo').innerHTML = '<div class="hint">输入 3 位试机号后点「分析」。</div>';
+    $('#jgLines').innerHTML = '';
+    if(meta) meta.textContent = '';
+    return;
+  }
+  const sjh = s.split('').map(Number);
+  const last = DATA[DATA.length-1];
+  const cur = last ? jgFind(last.issue) : null;
+  const isLatest = cur && cur.d.join('') === sjh.join('');
+  if(meta) meta.textContent = isLatest ? ('最近一期 ' + last.issue + ' 的试机号') : ('第 ' + (last ? last.issue : '-') + ' 期试机号：' + (cur ? cur.d.join('') : '—'));
+
+  const lines = jgLineSet(sjh);
+  const pairs = [...new Set(sjh.map(jgPair))];
+  const lineSet = new Set(lines), pairSet = new Set(pairs);
+
+  let cells = '';
+  for(let r=0;r<3;r++) for(let c=0;c<3;c++){
+    const v = JG_GRID[r][c];
+    let cls = 'jg-cell', tag = '';
+    if(sjh.includes(v)){ cls += ' hit'; tag = '试机'; }
+    else if(pairSet.has(v)){ cls += ' pair'; tag = '对码'; }
+    else if(lineSet.has(v)){ cls += ' line'; tag = '同线'; }
+    cells += '<div class="' + cls + '"><span class="tag">' + tag + '</span>' + v + '</div>';
+  }
+  wrap.innerHTML = cells;
+
+  const sum = sjh[0]+sjh[1]+sjh[2];
+  const form = new Set(sjh).size === 1 ? '豹子' : new Set(sjh).size === 2 ? '组三' : '组六';
+  $('#jgChips').innerHTML =
+    '<span class="chip">试机号 ' + sjh.join('') + '</span>' +
+    '<span class="chip">和值 ' + sum + '</span>' +
+    '<span class="chip">和尾 ' + (sum%10) + '</span>' +
+    '<span class="chip">跨度 ' + (Math.max(...sjh)-Math.min(...sjh)) + '</span>' +
+    '<span class="chip">' + form + '</span>';
+
+  $('#jgInfo').innerHTML = '<div class="jg-stat">' +
+    '<div class="box"><b>' + pairs.join(' ') + '</b><span>对码（试机号±5）</span></div>' +
+    '<div class="box"><b>' + (lines.join(' ') || '—') + '</b><span>同线数字（' + lines.length + ' 个）</span></div>' +
+    '<div class="box"><b>' + (sum%10) + '</b><span>和值尾数</span></div>' +
+    '<div class="box"><b>' + (Math.max(...sjh)-Math.min(...sjh)) + '</b><span>跨度</span></div>' +
+  '</div>' +
+  '<div class="hint" style="margin-top:10px">九宫格里“同线”= 与试机号所在格同一行 / 同一列 / 同一对角线的数字（含试机号本身时已排除）。</div>';
+
+  let lr = '';
+  sjh.forEach((v,idx)=>{
+    const p = JG_POS[v];
+    const rowNums = JG_GRID[p.r].join(' ');
+    const colNums = [JG_GRID[0][p.c],JG_GRID[1][p.c],JG_GRID[2][p.c]].join(' ');
+    const diag1 = (p.r===p.c) ? JG_GRID[0][0]+' '+JG_GRID[1][1]+' '+JG_GRID[2][2] : '';
+    const diag2 = (p.r+p.c===2) ? JG_GRID[0][2]+' '+JG_GRID[1][1]+' '+JG_GRID[2][0] : '';
+    lr += '<div class="jg-line-row"><span class="k">' + ['百','十','个'][idx] + '位 ' + v + '</span>' +
+          '<span class="n">行 ' + rowNums + ' · 列 ' + colNums + '</span>' +
+          '<span class="d">' + (diag1 ? '· 对角 ' + diag1 + ' ' : '') + (diag2 ? '· 对角 ' + diag2 : '') + '</span></div>';
+  });
+  $('#jgLines').innerHTML = lr;
+}
+
+function jgBacktest(){
+  const tb = $('#jgBacktest');
+  if(!tb) return;
+  if(!JG_SJH){ tb.innerHTML = '<tr><td class="hint">试机号数据未加载</td></tr>'; return; }
+  const D = new Map(DATA.map(r=>[r.issue, r.d]));
+  const S = new Map(JG_SJH.map(r=>[r.i, r.d]));
+  const issues = [...S.keys()].filter(k=>D.has(k)).sort();
+  if(!issues.length){ tb.innerHTML = '<tr><td class="hint">没有可配对的历史数据</td></tr>'; return; }
+  const N = issues.length;
+
+  // 规则：返回 [预测数字...] ；命中 = 全部出现在开奖号中
+  const rules = [
+    { name:'试机号 3 位全中', fn:s=>s, desc:'试机号三位数字都出现在下一期开奖号里' },
+    { name:'试机号 3 位全中（含对码）', fn:s=>s.map(jgPair), desc:'把试机号三位换成对码后，全部出现在开奖号里' },
+    { name:'试机号和值尾数命中', fn:s=>[ (s[0]+s[1]+s[2])%10 ], desc:'试机号和值的个位数出现在开奖号里' },
+    { name:'试机号九宫格同线至少 1 个', fn:s=>jgLineSet(s).slice(0,1), desc:'仅取同线数字中的第 1 个（用于观察）' },
+  ];
+
+  let rows = '';
+  for(const r of rules){
+    let hit = 0;
+    for(const iss of issues){
+      const pred = r.fn(S.get(iss));
+      if(pred.length && pred.every(x=>D.get(iss).includes(x))) hit++;
+    }
+    rows += '<tr><td style="text-align:left">' + r.name + '<div class="hint" style="font-size:11px">' + r.desc + '</div></td>' +
+            '<td>' + (100*hit/N).toFixed(2) + '%</td><td>' + hit + ' / ' + N + '</td></tr>';
+  }
+  tb.innerHTML = '<tr><th style="text-align:left">规则</th><th>命中率</th><th>命中 / 总期数</th></tr>' + rows;
+
+  const hint = $('#jgBacktestHint');
+  if(hint) hint.textContent = '对照：随机三个不同数字与开奖号至少重 1 个的概率约 65.7%，重 2 个约 12.2%。以上命中率若与这些基准相当，说明该说法没有预测力。';
+}
+
+function jgInit(){
+  const btn = $('#btnJg');
+  if(!btn) return;
+  btn.addEventListener('click', ()=>jgRender($('#jgInput').value));
+  $('#btnJgLast').addEventListener('click', ()=>{
+    const last = DATA[DATA.length-1];
+    const cur = last ? jgFind(last.issue) : null;
+    if(cur) jgSetInput(cur.d.join(''));
+    else toast('没有试机号数据');
+  });
+  const input = $('#jgInput');
+  input.addEventListener('input', e=>{
+    e.target.value = e.target.value.replace(/\D/g,'').slice(0,3);
+    if(e.target.value.length === 3) jgRender(e.target.value);
+  });
+  jgLoadData().then(()=>{
+    const last = DATA[DATA.length-1];
+    const cur = last ? jgFind(last.issue) : null;
+    if(cur){ jgSetInput(cur.d.join('')); }
+    jgBacktest();
+  });
+}
+
+document.addEventListener('DOMContentLoaded', ()=>{ try{ jgInit(); }catch(e){ console.error(e); } });
+
 /* 启动 */
 bindEvents();
 renderAll();
 autoCheckOnStart();
+
+function jgOnShow(){
+  if(!JG_READY){
+    jgLoadData().then(()=>{
+      const last = DATA[DATA.length-1];
+      const cur = last ? jgFind(last.issue) : null;
+      if(cur && !$('#jgInput').value) jgSetInput(cur.d.join(''));
+      jgBacktest();
+    });
+  }
+}

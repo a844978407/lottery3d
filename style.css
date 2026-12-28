@@ -102,3 +102,27 @@ canvas{max-width:100%}
   .dnum{grid-template-columns:repeat(5,1fr)}
   h1{font-size:19px}
 }
+
+/* ---- 试机号九宫格 ---- */
+.jg-wrap{display:grid; grid-template-columns:repeat(3,1fr); gap:6px; max-width:300px; margin:0 auto}
+.jg-cell{position:relative; aspect-ratio:1/1; border-radius:12px; background:#121b2c;
+  border:1px solid #1e293f; display:grid; place-items:center; font-size:26px; font-weight:800;
+  font-variant-numeric:tabular-nums; color:#5c6885; transition:.15s}
+.jg-cell.hit{background:linear-gradient(160deg,#2a1b2a,#1b1220); border-color:#ff5c8a; color:#fff;
+  box-shadow:0 0 0 1px #ff5c8a55, 0 6px 18px #ff5c8a33}
+.jg-cell.hit .tag{position:absolute; top:4px; left:6px; font-size:10px; font-weight:600; color:#ff5c8a}
+.jg-cell.pair{border-color:#4ecdc4; color:#4ecdc4; background:#10202a}
+.jg-cell.pair .tag{position:absolute; top:4px; left:6px; font-size:10px; font-weight:600; color:#4ecdc4}
+.jg-cell.line{border-style:dashed; border-color:#3a4a72; color:#8b96ad}
+.jg-cell.line .tag{position:absolute; top:4px; left:6px; font-size:10px; font-weight:600; color:#6b7a9c}
+.jg-legend{display:flex; gap:14px; flex-wrap:wrap; justify-content:center; font-size:11px; color:var(--dim); margin-top:10px}
+.jg-legend i{display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:5px; vertical-align:-1px}
+.jg-line-row{display:flex; gap:8px; align-items:center; padding:7px 0; border-bottom:1px solid #1d2740; font-size:13px}
+.jg-line-row:last-child{border-bottom:none}
+.jg-line-row .k{color:var(--dim); width:64px; flex:none; font-size:12px}
+.jg-line-row .n{color:var(--fg); font-weight:700; letter-spacing:1px}
+.jg-line-row .d{color:var(--dim); font-size:11px}
+.jg-stat{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px}
+.jg-stat .box{background:#121a29; border:1px solid #1e293f; border-radius:10px; padding:10px}
+.jg-stat .box b{display:block; font-size:18px; font-variant-numeric:tabular-nums}
+.jg-stat .box span{font-size:11px; color:var(--dim)}

@@ -31,6 +31,7 @@
     <div class="tab" data-t="sum">和值/跨度/形态</div>
     <div class="tab" data-t="trend">走势图</div>
     <div class="tab" data-t="reco">智能推荐</div>
+    <div class="tab" data-t="jiugong">试机号九宫格</div>
     <div class="tab" data-t="data">历史数据</div>
   </div>
 
@@ -167,6 +168,49 @@
     <div class="card" style="margin-top:14px">
       <h3>号码评分排行</h3>
       <div class="dnum" id="scoreBoard"></div>
+    </div>
+  </section>
+
+
+  <!-- 试机号九宫格 -->
+  <section class="panel" id="p-jiugong">
+    <div class="card">
+      <h3>试机号 → 九宫格</h3>
+      <div class="row" style="align-items:flex-end">
+        <label>试机号</label>
+        <input type="text" id="jgInput" placeholder="如 729" maxlength="3" inputmode="numeric" style="width:90px;font-size:18px;letter-spacing:4px;text-align:center">
+        <button class="primary" id="btnJg">分析</button>
+        <button id="btnJgLast">用最近一期</button>
+        <span class="hint" id="jgMeta"></span>
+      </div>
+      <div class="hint" style="margin-top:8px">
+        九宫格（洛书数码盘）排法：第一行 4·9·2，第二行 3·5·7，第三行 8·1·6。<br>
+        对码（差 5）：0↔5、1↔6、2↔7、3↔8、4↔9。同线 = 同一行 / 同一列 / 同一对角线。
+      </div>
+    </div>
+
+    <div class="grid g2" style="margin-top:14px">
+      <div class="card">
+        <h3>九宫格</h3>
+        <div class="jg-wrap" id="jgGridWrap"></div>
+        <div class="row" style="justify-content:center;margin-top:10px" id="jgChips"></div>
+      </div>
+      <div class="card">
+        <h3>结构分析</h3>
+        <div id="jgInfo"></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:14px">
+      <h3>九宫格同线数字（每个试机号位所在的行/列/对角）</h3>
+      <div id="jgLines"></div>
+    </div>
+
+    <div class="card" style="margin-top:14px">
+      <h3>历史命中率（实测，不是猜的）</h3>
+      <div class="hint" style="margin-bottom:8px">用 2018-12 至 2026-12 共 3000 期真实数据回测：把每一期的试机号输入同样的规则，看它能否命中下一期的开奖号。</div>
+      <div class="scroll"><table id="jgBacktest"></table></div>
+      <div class="hint" style="margin-top:8px" id="jgBacktestHint"></div>
     </div>
   </section>
 
