@@ -126,3 +126,9 @@ canvas{max-width:100%}
 .jg-stat .box{background:#121a29; border:1px solid #1e293f; border-radius:10px; padding:10px}
 .jg-stat .box b{display:block; font-size:18px; font-variant-numeric:tabular-nums}
 .jg-stat .box span{font-size:11px; color:var(--dim)}
+
+.ck{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--dim)}
+.ck input[type=checkbox]{accent-color:#ff5c8a}
+.cand-grid{display:flex;flex-wrap:wrap;gap:6px}
+.cand{display:inline-flex;align-items:center;gap:3px;background:#16203a;border:1px solid #22304d;border-radius:8px;padding:4px 8px;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+.cand i{font-style:normal;font-size:10px;font-weight:500;color:var(--dim)}

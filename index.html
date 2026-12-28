@@ -206,6 +206,33 @@
       <div id="jgLines"></div>
     </div>
 
+    <div class="card" style="margin-top:14px" id="jgCandCard">
+      <h3>按试机号生成候选注（工具 · 非预测）</h3>
+      <div class="hint" style="margin-bottom:10px">
+        用试机号把 1000 注缩小成几十注候选。⚠️ 这只是<b>缩小投入</b>的过滤器，<b>不能提高中奖概率</b>；
+        下方“实测”是这组条件在 698 期真实数据上的覆盖情况，仅作对照参考。
+      </div>
+      <div class="row" id="jgCandOpts" style="gap:14px">
+        <label class="ck"><input type="checkbox" id="ckLine" checked> 同线数字</label>
+        <label class="ck"><input type="checkbox" id="ckPair" checked> 对码（±5）</label>
+        <label class="ck"><input type="checkbox" id="ckSumTail"> 和值尾数</label>
+        <label class="ck"><input type="checkbox" id="ckSpan"> 跨度</label>
+        <span class="row" style="gap:6px">
+          <label class="ck"><input type="checkbox" id="ckSumRange"> 和值范围</label>
+          <input type="number" id="inSumMin" min="0" max="27" value="10" style="width:58px">
+          <span class="hint">~</span>
+          <input type="number" id="inSumMax" min="0" max="27" value="18" style="width:58px">
+        </span>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button class="primary" id="btnCand">生成候选注</button>
+        <button id="btnCandCopy">复制候选</button>
+        <span class="hint" id="candMeta"></span>
+      </div>
+      <div id="candOut" style="margin-top:12px"></div>
+      <div id="candStat" style="margin-top:14px"></div>
+    </div>
+
     <div class="card" style="margin-top:14px">
       <h3>历史命中率（实测，不是猜的）</h3>
       <div class="hint" style="margin-bottom:8px">用 2018-12 至 2026-12 共 3000 期真实数据回测：把每一期的试机号输入同样的规则，看它能否命中下一期的开奖号。</div>

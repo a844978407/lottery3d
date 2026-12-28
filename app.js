@@ -596,7 +596,7 @@ function bindEvents(){
           const obj = JSON.parse(text);
           rows = obj.map(r => {
             if(Array.isArray(r)) return {issue:'', d:r.map(Number)};
-            return {issue: r.i || '', d: (r.d || r.nums || []).map(Number)};
+            return {issue: (r.issue || r.i || '').toString(), d: (r.d || r.nums || []).map(Number)};
           }).filter(r=>r.d.length===3 && r.d.every(v=>v>=0&&v<=9));
         }catch(err){ rows = []; }
       }
@@ -715,8 +715,8 @@ function normalizeRows(obj){
   const out = [];
   for(const r of arr){
     if(Array.isArray(r) && r.length === 3){ out.push({issue:'', d:r.map(Number)}); continue; }
-    if(r && Array.isArray(r.d) && r.d.length === 3) out.push({issue: r.i || '', d: r.d.map(Number)});
-    else if(r && Array.isArray(r.balls) && r.balls.length === 3) out.push({issue: r.i || '', d: r.balls.map(Number)});
+    if(r && Array.isArray(r.d) && r.d.length === 3) out.push({issue: (r.issue || r.i || '').toString(), d: r.d.map(Number)});
+    else if(r && Array.isArray(r.balls) && r.balls.length === 3) out.push({issue: (r.issue || r.i || '').toString(), d: r.balls.map(Number)});
   }
   return out.filter(r => r.d.every(v => Number.isInteger(v) && v>=0 && v<=9));
 }
@@ -843,6 +843,7 @@ function jgSetInput(v){
   const el = $('#jgInput');
   if(el) el.value = v;
   jgRender(v);
+  try{ jgCandRender(); jgCandHistory(); }catch(e){}
 }
 
 function jgRender(raw){
@@ -947,7 +948,7 @@ function jgBacktest(){
 function jgInit(){
   const btn = $('#btnJg');
   if(!btn) return;
-  btn.addEventListener('click', ()=>jgRender($('#jgInput').value));
+  btn.addEventListener('click', ()=>{ jgRender($('#jgInput').value); try{ jgCandRender(); jgCandHistory(); }catch(e){} });
   $('#btnJgLast').addEventListener('click', ()=>{
     const last = DATA[DATA.length-1];
     const cur = last ? jgFind(last.issue) : null;
@@ -974,6 +975,154 @@ bindEvents();
 renderAll();
 autoCheckOnStart();
 
+
+/* ---------------- 试机号 → 候选注（过滤器工具，非预测） ---------------- */
+function jgCandAllowed(sjh){
+  const line = $('#ckLine') && $('#ckLine').checked;
+  const pair = $('#ckPair') && $('#ckPair').checked;
+  const sumTail = $('#ckSumTail') && $('#ckSumTail').checked;
+  const spanOn = $('#ckSpan') && $('#ckSpan').checked;
+  const rangeOn = $('#ckSumRange') && $('#ckSumRange').checked;
+  const smin = rangeOn ? +($('#inSumMin').value || 0) : null;
+  const smax = rangeOn ? +($('#inSumMax').value || 27) : null;
+
+  let allowed = new Set();
+  let mode = 'all';   // all=全部数字, pool=只在给定集合内选
+  const reasons = [];
+  if(line){ const s = jgLineSet(sjh); s.forEach(v=>allowed.add(v)); reasons.push('同线 ' + s.join('')); }
+  if(pair){ const s = sjh.map(jgPair); s.forEach(v=>allowed.add(v)); reasons.push('对码 ' + s.join('')); }
+  if(allowed.size){ mode = 'pool'; } else { for(let v=0;v<=9;v++) allowed.add(v); }
+  if(sumTail){ reasons.push('和尾 ' + ((sjh[0]+sjh[1]+sjh[2])%10)); }
+  if(spanOn){ reasons.push('跨度 ' + (Math.max(...sjh)-Math.min(...sjh))); }
+  if(rangeOn){ reasons.push('和值 ' + smin + '-' + smax); }
+
+  const key = { sumTailOn: sumTail, sumTailVal: (sjh[0]+sjh[1]+sjh[2])%10, spanOn, spanVal: Math.max(...sjh)-Math.min(...sjh), rangeOn, smin, smax };
+  return { allowed, mode, key, reasons };
+}
+
+function jgCandPass(d, key){
+  const s = d[0]+d[1]+d[2];
+  if(key.sumTailOn && s%10 !== key.sumTailVal) return false;
+  if(key.spanOn && (Math.max(...d)-Math.min(...d)) !== key.spanVal) return false;
+  if(key.rangeOn && (s < key.smin || s > key.smax)) return false;
+  return true;
+}
+
+function jgCandTotal(){ let n=0; for(let a=0;a<10;a++) for(let b=a;b<10;b++) for(let c=b;c<10;c++) n++; return n; }
+
+function jgCandBuild(sjh){
+  const cfg = jgCandAllowed(sjh);
+  const pool = [...cfg.allowed].sort((a,b)=>a-b);
+  const out = [];
+  // 组选（去重排序的组合），不超过 1000
+  for(let i=0;i<10;i++) for(let j=i;j<10;j++) for(let k=j;k<10;k++){
+    if(cfg.mode === 'pool' && !(cfg.allowed.has(i) && cfg.allowed.has(j) && cfg.allowed.has(k))) continue;
+    const d = [i,j,k];
+    if(!jgCandPass(d, cfg.key)) continue;
+    out.push(d);
+  }
+  return { cfg, pool, list: out };
+}
+
+function jgCandRender(){
+  const out = $('#candOut');
+  if(!out) return;
+  const raw = $('#jgInput') ? $('#jgInput').value : '';
+  const s = String(raw || '').replace(/\D/g,'').slice(0,3);
+  if(s.length < 3){ out.innerHTML = '<div class="hint">先在上面输入 3 位试机号。</div>'; return; }
+  const sjh = s.split('').map(Number);
+  const { cfg, pool, list } = jgCandBuild(sjh);
+
+  const meta = $('#candMeta');
+  const cnt220 = [...Array(10).keys()].reduce((n,a)=>{ for(let b=a;b<10;b++) for(let c=b;c<10;c++) n++; return n; }, 0);
+  if(meta) meta.textContent = cfg.reasons.length ? ('条件：' + cfg.reasons.join(' / ')) : ('未选任何条件（=全部 ' + cnt220 + ' 注组选）');
+
+  let html = '<div class="row" style="gap:6px;margin-bottom:8px">' +
+    '<span class="chip">试机号 ' + s + '</span>' +
+    '<span class="chip">可用数字 ' + pool.join(' ') + '（' + pool.length + ' 个）</span>' +
+    '<span class="chip">组选 ' + list.length + ' 注</span>' +
+    '<span class="chip">拆直选 ' + list.length + ' ~ ' + (list.reduce((a,d)=>a+(new Set(d).size===3?6:new Set(d).size===2?3:1),0)) + ' 注</span>' +
+    '</div>';
+
+  if(!list.length){
+    html += '<div class="hint">这个条件下没有候选注，放宽一点试试。</div>';
+    out.innerHTML = html; return;
+  }
+  const MAXSHOW = 120;
+  const show = list.slice(0, MAXSHOW);
+  html += '<div class="cand-grid">' + show.map(d=>{
+    const f = new Set(d).size===1?'豹子':new Set(d).size===2?'组三':'组六';
+    return '<span class="cand">' + d.join('') + '<i>' + f + '</i></span>';
+  }).join('') + '</div>';
+  if(list.length > MAXSHOW) html += '<div class="hint" style="margin-top:8px">仅显示前 ' + MAXSHOW + ' 注，共 ' + list.length + ' 注（复制按钮会复制全部）。</div>';
+  out.innerHTML = html;
+}
+
+function jgCandCopy(){
+  const raw = $('#jgInput') ? $('#jgInput').value : '';
+  const s = String(raw || '').replace(/\D/g,'').slice(0,3);
+  if(s.length < 3){ toast('先输入试机号'); return; }
+  const sjh = s.split('').map(Number);
+  const { list } = jgCandBuild(sjh);
+  if(!list.length){ toast('没有候选注'); return; }
+  const text = list.map(d=>d.join('')).join(' ');
+  const done = ()=>toast('已复制 ' + list.length + ' 注');
+  if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(text).then(done).catch(()=>{ fallbackCopy(text); done(); }); }
+  else { fallbackCopy(text); done(); }
+}
+
+function fallbackCopy(text){
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.style.position='fixed'; ta.style.left='-9999px';
+  document.body.appendChild(ta); ta.select();
+  try{ document.execCommand('copy'); }catch(e){}
+  document.body.removeChild(ta);
+}
+
+function jgCandHistory(){
+  // 用 698 期数据实测：同一套条件过滤后，开奖号是否落在候选里
+  const box = $('#candStat');
+  if(!box) return;
+  if(!JG_SJH || !JG_SJH.length){ box.innerHTML = '<div class="hint">试机号数据未加载</div>'; return; }
+  const raw = $('#jgInput') ? $('#jgInput').value : '';
+  const s = String(raw || '').replace(/\D/g,'').slice(0,3);
+  if(s.length < 3){ box.innerHTML = '<div class="hint">先输入试机号。</div>'; return; }
+  const sjh = s.split('').map(Number);
+  const { cfg, list } = jgCandBuild(sjh);
+  const allowedKeys = new Set(list.map(d=>d.slice().sort((a,b)=>a-b).join('')));
+  const D = new Map(DATA.map(r=>[r.issue, r.d]));
+  const S = new Map(JG_SJH.map(r=>[r.i, r.d]));
+  const issues = [...S.keys()].filter(k=>D.has(k));
+  if(!issues.length){ box.innerHTML = '<div class="hint">没有可配对的历史数据</div>'; return; }
+  let hit = 0;
+  for(const iss of issues){
+    const key = D.get(iss).slice().sort((a,b)=>a-b).join('');
+    if(allowedKeys.has(key)) hit++;
+  }
+  const N = issues.length;
+  box.innerHTML = '<div class="jg-stat">' +
+    '<div class="box"><b>' + list.length + '</b><span>当前条件下组选注数</span></div>' +
+    '<div class="box"><b>' + (100*hit/N).toFixed(2) + '%</b><span>历史覆盖：真开奖号落在候选里</span></div>' +
+    '<div class="box"><b>' + hit + ' / ' + N + '</b><span>实测命中期数</span></div>' +
+    '<div class="box"><b>' + (100*list.length/jgCandTotal()).toFixed(1) + '%</b><span>注数占比（' + jgCandTotal() + ' 组选）</span></div>' +
+  '</div>' +
+  '<div class="hint" style="margin-top:8px">注：覆盖 ' + (100*hit/N).toFixed(1) + '% ≈ 注数占比 ' + (100*list.length/jgCandTotal()).toFixed(1) + '%，说明过滤只是等比例缩小范围，<b>并没有提高命中率</b>——这是数学上的必然。</div>';
+}
+
+function jgCandInit(){
+  if(document.getElementById('btnCand') && !window._jgCandBound){
+    window._jgCandBound = true;
+    document.getElementById('btnCand').addEventListener('click', ()=>{ jgCandRender(); jgCandHistory(); });
+    document.getElementById('btnCandCopy').addEventListener('click', jgCandCopy);
+    ['ckLine','ckPair','ckSumTail','ckSpan','ckSumRange','inSumMin','inSumMax'].forEach(id=>{
+      const el = document.getElementById(id);
+      if(el) el.addEventListener('change', ()=>{ if(document.getElementById('candOut').children.length) { jgCandRender(); jgCandHistory(); } });
+    });
+  }
+}
+
+document.addEventListener('DOMContentLoaded', ()=>{ try{ jgCandInit(); }catch(e){ console.error(e); } });
+
 function jgOnShow(){
   if(!JG_READY){
     jgLoadData().then(()=>{
@@ -981,6 +1130,7 @@ function jgOnShow(){
       const cur = last ? jgFind(last.issue) : null;
       if(cur && !$('#jgInput').value) jgSetInput(cur.d.join(''));
       jgBacktest();
+      try{ if($('#jgInput').value.length===3){ jgCandRender(); jgCandHistory(); } }catch(e){}
     });
   }
 }
