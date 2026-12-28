@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>福彩3D 分析大师 · 网页版</title>
+<link rel="stylesheet" href="style.css">
+<script src="lib/chart.umd.min.js"></script>
+</head>
+<body>
+<header>
+  <h1>🎯 福彩 3D 分析大师</h1>
+  <div class="sub">号码统计 · 冷热遗漏 · 和值跨度形态 · 智能推荐 —— 纯前端离线运行，数据只存在你的浏览器</div>
+</header>
+
+<div class="wrap">
+  <div class="toolbar">
+    <span id="info" class="hint"></span>
+    <button class="primary" id="btnAddDraw">＋ 录入开奖</button>
+    <button id="btnUpdate">🔄 更新开奖数据</button>
+    <button id="btnGen">生成模拟数据</button>
+    <button id="btnImport">导入</button>
+    <button id="btnExport">导出JSON</button>
+    <button class="ghost" id="btnClear">清空</button>
+  </div>
+
+  <div class="tabs" id="tabs">
+    <div class="tab on" data-t="overview">总览</div>
+    <div class="tab" data-t="freq">冷热号</div>
+    <div class="tab" data-t="omen">遗漏分析</div>
+    <div class="tab" data-t="sum">和值/跨度/形态</div>
+    <div class="tab" data-t="trend">走势图</div>
+    <div class="tab" data-t="reco">智能推荐</div>
+    <div class="tab" data-t="data">历史数据</div>
+  </div>
+
+  <!-- 总览 -->
+  <section class="panel on" id="p-overview">
+    <div class="grid g2">
+      <div class="card">
+        <h3>最新一期</h3>
+        <div class="balls" id="lastBalls"></div>
+        <div class="row" style="justify-content:center" id="lastChips"></div>
+        <div class="hint" style="text-align:center;margin-top:10px">数据来源：datachart.500.com 历史开奖，保存在浏览器本地（localStorage）。点「更新开奖数据」可拉取最新期号</div>
+      </div>
+      <div class="card">
+        <h3>核心指标</h3>
+        <div class="grid g3">
+          <div class="stat"><span class="v" id="sCount">-</span><span class="l">统计期数</span></div>
+          <div class="stat"><span class="v" id="sSum">-</span><span class="l">最近和值</span></div>
+          <div class="stat"><span class="v" id="sSpan">-</span><span class="l">最近跨度</span></div>
+          <div class="stat"><span class="v" id="sOdd">-</span><span class="l">最近奇偶比</span></div>
+          <div class="stat"><span class="v" id="sBig">-</span><span class="l">最近大小比</span></div>
+          <div class="stat"><span class="v" id="sAvg">-</span><span class="l">平均和值</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="grid g2" style="margin-top:14px">
+      <div class="card"><h3>和值分布</h3><canvas id="chartSum" height="180"></canvas></div>
+      <div class="card"><h3>形态占比</h3><canvas id="chartForm" height="180"></canvas></div>
+    </div>
+  </section>
+
+  <!-- 冷热号 -->
+  <section class="panel" id="p-freq">
+    <div class="card">
+      <h3>整体号码频次（全部位置合并）</h3>
+      <div class="dnum" id="freqAll"></div>
+    </div>
+    <div class="grid g3" style="margin-top:14px" id="freqPos"></div>
+    <div class="card" style="margin-top:14px">
+      <h3>冷热结论</h3>
+      <div class="row" id="hotCold"></div>
+      <div class="hint" style="margin-top:8px">热号 = 出现次数最多，冷号 = 出现次数最少。仅为历史统计，不代表未来概率。</div>
+    </div>
+  </section>
+
+  <!-- 遗漏 -->
+  <section class="panel" id="p-omen">
+    <div class="card">
+      <h3>当前遗漏（自最近一期向前连续未出现的期数）</h3>
+      <div class="dnum" id="omenAll"></div>
+      <div class="hint" style="margin-top:10px">遗漏值越大 = 该数字越久没出现。可结合「历史最大遗漏」判断是否接近回补。</div>
+    </div>
+    <div class="grid g3" style="margin-top:14px" id="omenPos"></div>
+    <div class="card" style="margin-top:14px">
+      <h3>号码遗漏对照表</h3>
+      <div class="scroll"><table id="omenTable"></table></div>
+    </div>
+  </section>
+
+  <!-- 和值 跨度 形态 -->
+  <section class="panel" id="p-sum">
+    <div class="grid g2">
+      <div class="card">
+        <h3>和值（0-27）出现次数</h3>
+        <canvas id="chartSumBig" height="200"></canvas>
+        <div class="hint" style="margin-top:8px" id="sumHint"></div>
+      </div>
+      <div class="card">
+        <h3>跨度（0-9）出现次数</h3>
+        <canvas id="chartSpan" height="200"></canvas>
+        <div class="hint" style="margin-top:8px" id="spanHint"></div>
+      </div>
+    </div>
+    <div class="grid g2" style="margin-top:14px">
+      <div class="card">
+        <h3>形态分布</h3>
+        <div id="formStats" class="grid g3"></div>
+        <div class="hint" style="margin-top:10px">豹子 = 三同号（如 777）；组三 = 两同号（如 337）；组六 = 三不同号。</div>
+      </div>
+      <div class="card">
+        <h3>奇偶 / 大小 / 质合</h3>
+        <div class="scroll"><table id="featureTable"></table></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 走势图 -->
+  <section class="panel" id="p-trend">
+    <div class="card">
+      <h3>和值走势</h3>
+      <canvas id="chartTrendSum" height="160"></canvas>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <h3>各位数字走势（百 / 十 / 个）</h3>
+      <canvas id="chartTrendPos" height="200"></canvas>
+    </div>
+  </section>
+
+  <!-- 推荐 -->
+  <section class="panel" id="p-reco">
+    <div class="card">
+      <h3>推荐参数</h3>
+      <div class="row">
+        <label>推荐组数</label><input type="number" id="recoCount" value="6" min="1" max="30" style="width:80px">
+        <label>和值区间</label>
+        <input type="number" id="sumLo" value="8" min="0" max="27" style="width:70px">
+        <span>~</span>
+        <input type="number" id="sumHi" value="19" min="0" max="27" style="width:70px">
+        <label>跨度区间</label>
+        <input type="number" id="spanLo" value="2" min="0" max="9" style="width:70px">
+        <span>~</span>
+        <input type="number" id="spanHi" value="8" min="0" max="9" style="width:70px">
+        <label>排除号码（逗号分隔）</label>
+        <input type="text" id="exclude" placeholder="如 0,9" style="width:120px">
+        <label>统计最近</label>
+        <select id="windowSize">
+          <option value="0">全部期数</option>
+          <option value="30">30 期</option>
+          <option value="50">50 期</option>
+          <option value="100">100 期</option>
+        </select>
+        <button class="primary" id="btnReco">生成推荐</button>
+      </div>
+      <div class="hint" style="margin-top:10px">
+        算法：按「历史频次 + 当前遗漏」给每个号码打分，再在满足和值 / 跨度 / 排除条件的前提下组合生成。
+        使用固定随机种子，同参数同结果，可复现。
+      </div>
+      <div class="hint" style="margin-top:6px" id="recoWindow"></div>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <h3>推荐号码</h3>
+      <div class="reco" id="recoOut"></div>
+      <div class="hint" style="margin-top:12px" id="recoDetail"></div>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <h3>号码评分排行</h3>
+      <div class="dnum" id="scoreBoard"></div>
+    </div>
+  </section>
+
+  <!-- 数据 -->
+  <section class="panel" id="p-data">
+    <div class="card">
+      <h3>历史开奖列表（最近的在最上）</h3>
+      <div class="scroll"><table id="dataTable"></table></div>
+      <div class="hint" id="dataMore" style="margin-top:8px"></div>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <h3>批量导入</h3>
+      <div class="hint" style="margin-bottom:8px">
+        每行一组：<code>期号 百 十 个</code> 或 <code>527</code> 或 <code>5,2,7</code>，期号可省略。
+      </div>
+      <textarea id="importText" placeholder="2024001 5 2 7&#10;2024002 1 8 3&#10;274"></textarea>
+      <div class="row" style="margin-top:10px">
+        <button class="primary" id="btnImportText">导入文本</button>
+        <button id="btnImportFile">从文件导入 (.txt / .json)</button>
+        <input type="file" id="fileInput" accept=".txt,.json,.csv" style="display:none">
+      </div>
+    </div>
+  </section>
+
+  <div class="disclaimer">
+    ⚠️ 本工具仅提供历史数据统计与可视化，彩票开奖为独立随机事件，任何统计都无法预测结果。<br>
+    请理性购彩，量力而行。未满 18 周岁请勿购买彩票。
+  </div>
+</div>
+
+<!-- 录入开奖弹窗 -->
+<div id="modal" style="display:none; position:fixed; inset:0; background:#000a; backdrop-filter:blur(4px); z-index:50; place-items:center">
+  <div class="card" style="width:min(420px,92vw)">
+    <h3>录入开奖号码</h3>
+    <div class="row" style="margin-bottom:10px">
+      <label>期号</label><input type="text" id="mIssue" placeholder="可留空" style="flex:1">
+    </div>
+    <div class="row">
+      <label>百位</label><input type="number" id="mH" min="0" max="9" style="width:70px">
+      <label>十位</label><input type="number" id="mT" min="0" max="9" style="width:70px">
+      <label>个位</label><input type="number" id="mU" min="0" max="9" style="width:70px">
+    </div>
+    <div class="row" style="margin-top:16px; justify-content:flex-end">
+      <button class="ghost" id="mCancel">取消</button>
+      <button class="primary" id="mOk">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>
