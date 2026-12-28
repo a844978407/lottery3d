@@ -15,10 +15,14 @@ jobs:
       - uses: actions/checkout@v4
       - name: Fetch latest draws
         run: pwsh -File fetch.ps1
+      - name: Fetch latest trial numbers (试机号)
+        run: pwsh -File fetch-sjh.ps1
+      - name: Rebuild single.html
+        run: node build-single.js
       - name: Commit if changed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add lottery3d-data.json
-          git diff --cached --quiet || git commit -m "chore: update draw data"
+          git add lottery3d-data.json lottery3d-sjh.json single.html
+          git diff --cached --quiet || git commit -m "chore: update draw + trial data"
           git push
